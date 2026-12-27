@@ -40,7 +40,7 @@
   /* ---------- horarios especiales por fecha ----------
      Un feriado no cambia el horario de todos los martes: cambia el de UN
      martes. Por eso las excepciones van por fecha y no por día de la
-     semana. `horarioDe(i)` es el único sitio donde se lee el horario, así que
+     semana. `horarioEn(n)` es el único sitio donde se lee el horario, así que
      todo el módulo —el indicador de abierto, la tabla de la semana, la
      próxima apertura y el resumen— las respeta sin enterarse. */
   function fechaISO(d) {
@@ -49,25 +49,26 @@
            ('0' + d.getDate()).slice(-2);
   }
 
-  /* La fecha que le toca al índice i dentro de la semana en curso. */
-  function fechaDeIndice(i) {
-    var d = new Date();
-    d.setHours(12, 0, 0, 0);           // mediodía: inmune al cambio de hora
-    d.setDate(d.getDate() + (i - indiceHoy()));
-    return d;
-  }
-
-  function excepcionDe(i) {
+  /* La excepción del día que cae a n días de hoy (-1 ayer, 1 mañana). */
+  function excepcionEn(n) {
     var ex = CFG.excepciones;
     if (!ex) return null;
-    var f = ex[fechaISO(fechaDeIndice(i))];
+    var d = new Date();
+    d.setHours(12, 0, 0, 0);           // mediodía: inmune al cambio de hora
+    d.setDate(d.getDate() + n);
+    var f = ex[fechaISO(d)];
     return (typeof f === 'string' && f) ? f : null;
   }
 
-  /* El horario del índice i, con la excepción aplicada si la hay. */
-  function horarioDe(i) {
-    return excepcionDe(i) || CFG.dias[i];
+  /* El horario a n días de hoy. Se cuenta por días y no por semana: el
+     domingo, "mañana" es el lunes que viene y no el que ya pasó. */
+  function horarioEn(n) {
+    return excepcionEn(n) || CFG.dias[(indiceHoy() + n + 7) % 7];
   }
+
+  /* El índice i dentro de la semana en curso, para la tabla y el resumen. */
+  function excepcionDe(i) { return excepcionEn(i - indiceHoy()); }
+  function horarioDe(i) { return horarioEn(i - indiceHoy()); }
 
   /* "09:30 - 19:00"  ->  [[570, 1140]]
      "08:00 - 13:00 y 16:00 - 21:30" -> [[480,780],[960,1290]]
@@ -90,12 +91,10 @@
   function abiertoAhora() {
     var ahora = new Date();
     var min = ahora.getHours() * 60 + ahora.getMinutes();
-    var hoy = indiceHoy();
-    var ayer = (hoy + 6) % 7;
     var dentro = function (t, m) { return m >= t[0] && m < t[1]; };
     // el día de hoy, y lo que quedó abierto desde ayer pasada la medianoche
-    return tramos(horarioDe(hoy)).some(function (t) { return dentro(t, min); }) ||
-           tramos(horarioDe(ayer)).some(function (t) { return dentro(t, min + 1440); });
+    return tramos(horarioEn(0)).some(function (t) { return dentro(t, min); }) ||
+           tramos(horarioEn(-1)).some(function (t) { return dentro(t, min + 1440); });
   }
 
   /* ---------- dónde va la semana ----------
@@ -232,7 +231,7 @@
   /* A qué hora cierra el tramo en curso, para poder decir "cierra 21:30".
      Un local abierto 24 h no cierra: ahí no se dice nada. */
   function cierreEnCurso() {
-    var m = minutosAhora(), t = tramos(horarioDe(indiceHoy()));
+    var m = minutosAhora(), t = tramos(horarioEn(0));
     for (var i = 0; i < t.length; i++) {
       if (m >= t[i][0] && m < t[i][1]) return (t[i][1] - t[i][0] >= 1440) ? null : t[i][1];
     }
@@ -241,11 +240,11 @@
   /* La próxima apertura, mirando hoy y los días siguientes. */
   function proximaApertura() {
     var m = minutosAhora(), hoy = indiceHoy();
-    var t = tramos(horarioDe(hoy));
+    var t = tramos(horarioEn(0));
     for (var i = 0; i < t.length; i++) if (t[i][0] > m) return { min: t[i][0], dia: null };
     for (var d = 1; d <= 7; d++) {
-      var idx = (hoy + d) % 7, td = tramos(horarioDe(idx));
-      if (td.length) return { min: td[0][0], dia: NOMBRES[idx] };
+      var td = tramos(horarioEn(d));
+      if (td.length) return { min: td[0][0], dia: NOMBRES[(hoy + d) % 7] };
     }
     return null;
   }

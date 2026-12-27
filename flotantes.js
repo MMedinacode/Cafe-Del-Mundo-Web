@@ -62,6 +62,8 @@
 
       var r = e.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) continue;
+      /* Fuera de la pantalla = menú lateral cerrado, no un botón (Ponterosso). */
+      if (r.left >= ancho() || r.right <= 0) continue;
 
       /* Ancho completo = cabecera, menú desplegado o cajón del carrito. */
       if (r.width > 300) continue;
@@ -211,9 +213,11 @@
   estilo.textContent =
     ':root{--flot-alto:' + ALTO + 'px;--flot-fondo:' + fondo() + '}' +
     '.flot-franja,.flot-hueco{display:none}' +
+    /* Capas 48 y 50: sobre el contenido, pero debajo de los menús y carritos
+       (60 o más). Más arriba tapaban el botón de enviar el pedido. */
     '@media (max-width:' + MOVIL + 'px){' +
       '.flot-franja{' +
-        'display:block;position:fixed;left:0;right:0;bottom:0;z-index:799;' +
+        'display:block;position:fixed;left:0;right:0;bottom:0;z-index:48;' +
         'height:calc(var(--flot-alto) + env(safe-area-inset-bottom,0px));' +
         'background:var(--flot-fondo);' +
         'border-top:1px solid rgba(128,128,128,.22);' +
@@ -223,7 +227,7 @@
          fila en vez de en columna. */
       '.flot-auto{' +
         'bottom:calc(env(safe-area-inset-bottom,0px) + (var(--flot-alto) - 48px)/2) !important;' +
-        'top:auto !important;z-index:801 !important;' +
+        'top:auto !important;z-index:50 !important;' +
         'flex-direction:row !important;align-items:center !important;' +
       '}' +
       '.flot-auto.flot-der{right:calc(14px + var(--flot-i,0) * 58px) !important;left:auto !important}' +
@@ -249,16 +253,27 @@
       '.flot-auto{gap:10px !important}' +
     '}';
 
-  function arrancar() {
+  /* Sin botones flotantes no hay franja: vacía solo taparía la página. */
+  function repasar() {
+    marcar();
+    if (!document.querySelector('.flot-auto')) return;
     if (!document.head.contains(estilo)) document.head.appendChild(estilo);
     pintar();
-    marcar();
     compactar();
+  }
+
+  function arrancar() {
+    repasar();
     /* El carrito y la pestaña de redes llegan tarde: dos pasadas más. */
-    setTimeout(function () { marcar(); compactar(); }, 900);
-    setTimeout(function () { marcar(); compactar(); }, 2200);
-    window.addEventListener('resize', function () { marcar(); compactar(); },
-                            { passive: true });
+    setTimeout(repasar, 900);
+    setTimeout(repasar, 2200);
+    /* En el teléfono, esconder la barra del navegador también dispara resize:
+       si el ancho es el mismo no hay nada que recalcular. */
+    var W = ancho();
+    window.addEventListener('resize', function () {
+      if (ancho() === W) return;
+      W = ancho(); repasar();
+    }, { passive: true });
   }
 
   function seguro() {
